@@ -7,8 +7,8 @@ import com.example.shoppingagentdemo.agent.AdkEventMapper
 import com.example.shoppingagentdemo.agent.AgentBackend
 import com.example.shoppingagentdemo.agent.AgentResult
 import com.example.shoppingagentdemo.agent.AgentStep
-import com.example.shoppingagentdemo.agent.FakeRemoteModelProvider
 import com.example.shoppingagentdemo.agent.MockShoppingAgent
+import com.example.shoppingagentdemo.agent.RemoteModelProvider
 import com.example.shoppingagentdemo.data.FakeProductRepository
 import com.example.shoppingagentdemo.data.Product
 import com.example.shoppingagentdemo.tools.CompareProductsTool
@@ -46,7 +46,7 @@ class ShoppingAgentViewModel : ViewModel() {
     private val remoteModelAgent = AdkShoppingAgent(
         searchProductsTool = searchProductsTool,
         compareProductsTool = compareProductsTool,
-        modelProvider = FakeRemoteModelProvider,
+        modelProvider = RemoteModelProvider,
     )
 
     private val _uiState = MutableStateFlow(ShoppingAgentUiState())
@@ -110,7 +110,7 @@ class ShoppingAgentViewModel : ViewModel() {
                     AgentStep("Skipped remote model call for input: $input"),
                 ),
                 recommendations = emptyList(),
-                reason = "Remote Model 模式代表 Android 仍保留 ADK agent/tool workflow，remote 只負責 model inference 與 credential boundary；目前尚未實作遠端 ModelProvider。",
+                reason = "Remote Model 模式代表 Android 仍保留 ADK agent/tool workflow，remote 只負責 model inference 與 credential boundary。",
             )
 
         val events = runner.runAsync(

@@ -14,7 +14,7 @@ The app has three selectable backend modes in the Compose UI.
 | --- | --- | --- | --- |
 | `Mock` | Validate UI and local recommendation flow quickly. | No | No |
 | `ADK` | Validate ADK dependencies, KSP tool generation, and tool registry wiring. | Yes | No |
-| `Remote Model` | Run the Android ADK agent/tool loop with a fake model boundary. | Yes | Fake only |
+| `Remote Model` | Run the Android ADK agent/tool loop with a local proxy to a real Gemini model. | Yes | Real, optional |
 
 ## Architecture
 
@@ -32,8 +32,12 @@ flowchart TD
     Generated --> LocalTools
 
     Remote --> Runner["ADK InMemoryRunner + LlmAgent"]
-    Runner --> FakeModel["FakeRemoteModel"]
-    FakeModel --> Generated
+    Runner --> HttpModel["HttpRemoteModel"]
+    HttpModel --> Proxy["Local Gemini proxy"]
+    Proxy --> Gemini["Gemini API"]
+    Gemini --> HttpModel
+    HttpModel --> Runner
+    Runner --> Generated
     Generated --> LocalTools
     Runner --> Events["ADK Events"]
     Events --> Mapper["AdkEventMapper"]
@@ -60,6 +64,8 @@ Agent layer:
 - `ModelProvider`
 - `NoModelProvider`
 - `RemoteModelProvider`
+- `HttpRemoteModel`
+- `GeminiJsonMapper`
 - `FakeRemoteModelProvider`
 - `FakeRemoteModel`
 - `AdkEventMapper`
@@ -116,7 +122,10 @@ It does not call Gemini, does not need an API key, and does not produce recommen
 User input
 -> ADK InMemoryRunner
 -> LlmAgent
--> FakeRemoteModel
+-> HttpRemoteModel
+-> local Gemini proxy
+-> Gemini API
+-> function call response
 -> function call: searchProductsForAgent
 -> generated SearchProducts tool
 -> function call: compareProductsForAgent
@@ -126,14 +135,22 @@ User input
 -> UI trace + product cards
 ```
 
-`FakeRemoteModel` stands in for a future remote model boundary. It does not call the network, but it behaves like a model from ADK's point of view by returning `FunctionCall` responses and final text responses.
+`HttpRemoteModel` converts ADK `LlmRequest` values into Gemini REST requests and converts Gemini responses back into ADK `LlmResponse` values. A tiny local proxy holds `GEMINI_API_KEY` and forwards requests to Gemini. The proxy does not execute shopping tools and does not own the shopping agent.
 
 This keeps the architecture aligned with the spike goal:
 
 - Android owns the ADK agent.
 - Android owns the tool workflow.
 - Android receives and maps ADK events.
-- A future remote boundary should provide model inference/credential handling only.
+- The remote boundary provides model inference/credential handling only.
+
+Run the local proxy:
+
+```sh
+GEMINI_API_KEY=your_key_here node tools/local-model-proxy/server.mjs
+```
+
+Then run the app on an emulator and choose `Remote Model`. The app calls `http://10.0.2.2:8787/model/generate`, where `10.0.2.2` is the emulator alias for the host machine.
 
 ## What Was Validated
 
@@ -147,7 +164,8 @@ This phase validates:
 - Tool responses return through the ADK event stream.
 - ADK events can be mapped into Compose-friendly execution steps.
 - Tool results can be mapped back into app state and product cards.
-- The whole flow runs without a Gemini API key, without network calls, and without server-side ADK.
+- The whole flow can run without server-side ADK.
+- The `Remote Model` path can call a real Gemini model without placing the API key in the APK.
 
 ## Important Findings
 
@@ -158,12 +176,21 @@ This phase validates:
 - ADK generated wrapper names are derived from function names, so function names can collide with hand-written class names.
 - A remote model boundary can preserve the value of Android ADK if Android still owns the agent and tools.
 - Moving the whole shopping agent to a backend would stop validating ADK for Android.
+- Gemini function calling maps closely to the ADK loop: model returns `functionCall`, ADK executes the tool, then the tool result goes back to the model.
 
 ## Security Decision
 
 Do not place a real Gemini/API key in the Android APK.
 
-The preferred future direction is:
+The development path is:
+
+```text
+Android ADK agent/tool workflow
+-> local model proxy
+-> Gemini API
+```
+
+The production direction is the same boundary with a real authenticated gateway:
 
 ```text
 Android ADK agent/tool workflow
@@ -200,4 +227,12 @@ Phase 1 is complete:
 
 > Android ADK can run an in-app shopping agent/tool workflow and expose enough events to render a useful execution trace and recommendation UI.
 
-The next phase should focus on a secure real `ModelProvider`, not on moving the entire agent to a backend.
+## Phase 2 Direction
+
+Phase 2 has started by replacing the fake remote boundary with `HttpRemoteModel` and a local Gemini proxy. This now validates the real model segment while keeping the agent/tool workflow in Android.
+
+Remaining production gaps:
+
+- Replace the local proxy with an authenticated model gateway.
+- Add UI-visible handling for invalid model tool args.
+- Add multi-intent and multi-turn scenarios to test whether ADK provides value beyond feasibility.
