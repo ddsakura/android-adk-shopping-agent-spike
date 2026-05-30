@@ -7,12 +7,9 @@ import com.example.shoppingagentdemo.agent.AgentBackend
 import com.example.shoppingagentdemo.agent.AgentResult
 import com.example.shoppingagentdemo.agent.AgentStep
 import com.example.shoppingagentdemo.agent.MockShoppingAgent
+import com.example.shoppingagentdemo.agent.RemoteModelProvider
 import com.example.shoppingagentdemo.data.FakeProductRepository
 import com.example.shoppingagentdemo.data.Product
-import com.example.shoppingagentdemo.network.FakeShoppingAgentService
-import com.example.shoppingagentdemo.network.ShoppingAgentRequest
-import com.example.shoppingagentdemo.network.ShoppingAgentService
-import com.example.shoppingagentdemo.network.toAgentResult
 import com.example.shoppingagentdemo.tools.CompareProductsTool
 import com.example.shoppingagentdemo.tools.SearchProductsTool
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +37,11 @@ class ShoppingAgentViewModel : ViewModel() {
         searchProductsTool = searchProductsTool,
         compareProductsTool = compareProductsTool,
     )
-    private val shoppingAgentService: ShoppingAgentService = FakeShoppingAgentService()
+    private val remoteModelAgent = AdkShoppingAgent(
+        searchProductsTool = searchProductsTool,
+        compareProductsTool = compareProductsTool,
+        modelProvider = RemoteModelProvider,
+    )
 
     private val _uiState = MutableStateFlow(ShoppingAgentUiState())
     val uiState: StateFlow<ShoppingAgentUiState> = _uiState.asStateFlow()
@@ -68,7 +69,7 @@ class ShoppingAgentViewModel : ViewModel() {
             val result = when (_uiState.value.backend) {
                 AgentBackend.Mock -> mockAgent.run(input)
                 AgentBackend.Adk -> runAdkSkeleton(input)
-                AgentBackend.ServerProxy -> runServerProxy(input)
+                AgentBackend.RemoteModel -> runRemoteModelSkeleton(input)
             }
             _uiState.update { state ->
                 state.copy(
@@ -81,14 +82,10 @@ class ShoppingAgentViewModel : ViewModel() {
     }
 
     private fun runAdkSkeleton(input: String): AgentResult {
-        val toolNames = adkAgent.tools
-            .map { tool -> tool.name }
-            .joinToString()
-
         return AgentResult(
             steps = listOf(
                 AgentStep("Thinking with ADK skeleton..."),
-                AgentStep("Loaded generated ADK tools: $toolNames"),
+                AgentStep("Loaded generated ADK tools: ${adkAgent.toolNames()}"),
                 AgentStep("Model provider: ${adkAgent.modelStatus()}"),
                 AgentStep("Skipped model call for input: $input"),
             ),
@@ -97,9 +94,20 @@ class ShoppingAgentViewModel : ViewModel() {
         )
     }
 
-    private suspend fun runServerProxy(input: String): AgentResult {
-        return shoppingAgentService
-            .runAgent(ShoppingAgentRequest(userInput = input))
-            .toAgentResult()
+    private fun runRemoteModelSkeleton(input: String): AgentResult {
+        return AgentResult(
+            steps = listOf(
+                AgentStep("Thinking with Android ADK + remote model boundary..."),
+                AgentStep("Android ADK tools stay in app: ${remoteModelAgent.toolNames()}"),
+                AgentStep("Model provider: ${remoteModelAgent.modelStatus()}"),
+                AgentStep("Skipped remote model call for input: $input"),
+            ),
+            recommendations = emptyList(),
+            reason = "Remote Model 模式代表 Android 仍保留 ADK agent/tool workflow，remote 只負責 model inference 與 credential boundary；目前尚未實作遠端 ModelProvider。",
+        )
+    }
+
+    private fun AdkShoppingAgent.toolNames(): String {
+        return tools.map { tool -> tool.name }.joinToString()
     }
 }
