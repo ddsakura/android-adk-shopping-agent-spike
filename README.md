@@ -1,0 +1,33 @@
+# Shopping Agent Demo
+
+Android spike project for validating an in-app shopping agent architecture with fake tool calling.
+
+## Run
+
+```sh
+./gradlew :app:assembleDebug
+```
+
+Or open this folder in Android Studio and run the `app` configuration.
+
+The debug APK is generated at:
+
+```text
+app/build/outputs/apk/debug/app-debug.apk
+```
+
+## Current Scope
+
+- No real backend
+- No paid API
+- Hardcoded product data
+- ADK Android dependencies are included, but runtime still uses a mock keyword parser
+- Single Jetpack Compose screen
+
+## ADK Replacement Points
+
+- Replace `MockShoppingAgent` with an ADK-backed agent runner using `google-adk-kotlin-core-android`.
+- Keep `SearchProductsTool` and `CompareProductsTool` as the first tool contract shape.
+- Convert tool classes to ADK tools with `@Tool`, `@Param`, and generated KSP tool bindings.
+- Move `FakeProductRepository` behind a repository interface when a real backend exists.
+- Map ADK execution events to `AgentStep` so the UI can keep rendering tool-calling progress.
