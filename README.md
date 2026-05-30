@@ -35,6 +35,8 @@ app/build/outputs/apk/debug/app-debug.apk
 ## ADK Tool Spike Notes
 
 - `AdkToolRegistry` references KSP-generated `generatedTools()` extensions so builds fail if tool generation breaks.
+- `AdkShoppingAgent` can build an ADK `LlmAgent` and `InMemoryRunner` when a `Model` is injected later.
+- The project does not instantiate `Gemini` or provide an API key yet, so this branch does not call any cloud model.
 - The mock app still uses typed `Product` objects internally.
 - The ADK-facing tool methods currently use simple `String` inputs/outputs because ADK 0.2.0 KSP generation did not accept `List<Product>` tool returns in this spike.
 - ADK 0.2.0 generates wrapper class names from Kotlin function names, so ADK-facing methods use a `ForAgent` suffix to avoid colliding with hand-written tool class names.
