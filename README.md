@@ -16,6 +16,12 @@ The debug APK is generated at:
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
+Run local unit tests:
+
+```sh
+./gradlew :app:testDebugUnitTest
+```
+
 ## Current Scope
 
 - No real backend
@@ -24,6 +30,29 @@ app/build/outputs/apk/debug/app-debug.apk
 - ADK Android dependencies are included, but runtime still uses a mock keyword parser
 - UI can switch between `Mock`, `ADK`, and `Remote Model` skeleton backends
 - Single Jetpack Compose screen
+
+## Architecture
+
+```mermaid
+flowchart TD
+    UI["Compose UI"] --> VM["ShoppingAgentViewModel"]
+    VM --> Mock["MockShoppingAgent"]
+    VM --> AdkNoModel["ADK skeleton"]
+    VM --> Remote["Remote Model mode"]
+
+    Mock --> LocalTools["SearchProductsTool + CompareProductsTool"]
+
+    AdkNoModel --> Registry["AdkToolRegistry"]
+    Registry --> Generated["KSP generated FunctionTool wrappers"]
+    Generated --> LocalTools
+
+    Remote --> Runner["ADK InMemoryRunner + LlmAgent"]
+    Runner --> FakeModel["FakeRemoteModel"]
+    FakeModel --> Generated
+    Runner --> Events["ADK Events"]
+    Events --> Mapper["AdkEventMapper"]
+    Mapper --> VM
+```
 
 ## ADK Replacement Points
 
@@ -44,3 +73,20 @@ app/build/outputs/apk/debug/app-debug.apk
 - The mock app still uses typed `Product` objects internally.
 - The ADK-facing tool methods currently use simple `String` inputs/outputs because ADK 0.2.0 KSP generation did not accept `List<Product>` tool returns in this spike.
 - ADK 0.2.0 generates wrapper class names from Kotlin function names, so ADK-facing methods use a `ForAgent` suffix to avoid colliding with hand-written tool class names.
+
+## Decision Record
+
+- Keep the agent and tool workflow in Android for this spike; otherwise it stops validating ADK for Android.
+- Do not put real Gemini/API keys in the APK.
+- Treat remote infrastructure as a model/credential boundary, not as a replacement for the Android ADK agent.
+- Use `FakeRemoteModel` until there is an explicit secure remote model provider.
+- Keep product data hardcoded until the ADK/tool architecture is worth carrying forward.
+
+## Spike Conclusion
+
+- ADK for Android can host an in-app `LlmAgent`, generated tools, and an event-driven tool loop.
+- KSP generation is useful because broken tool generation becomes a compile/build failure.
+- The event stream is rich enough to build a visible execution trace in Compose.
+- Tool API design matters: simple scalar/string contracts worked better than returning nested `List<Product>` in ADK 0.2.0.
+- A remote model boundary still preserves the value of Android ADK as long as Android owns the agent/tool workflow.
+- The next real integration should implement a secure `ModelProvider`, not move the full agent to a backend.

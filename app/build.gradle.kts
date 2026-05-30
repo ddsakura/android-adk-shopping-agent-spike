@@ -65,4 +65,8 @@ dependencies {
 
   // Tooling
   debugImplementation(libs.androidx.compose.ui.tooling)
+
+  // Local tests
+  testImplementation(libs.junit)
+  testImplementation(libs.kotlinx.coroutines.test)
 }

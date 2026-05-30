@@ -3,6 +3,7 @@ package com.example.shoppingagentdemo.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.shoppingagentdemo.agent.AdkShoppingAgent
+import com.example.shoppingagentdemo.agent.AdkEventMapper
 import com.example.shoppingagentdemo.agent.AgentBackend
 import com.example.shoppingagentdemo.agent.AgentResult
 import com.example.shoppingagentdemo.agent.AgentStep
@@ -12,8 +13,6 @@ import com.example.shoppingagentdemo.data.FakeProductRepository
 import com.example.shoppingagentdemo.data.Product
 import com.example.shoppingagentdemo.tools.CompareProductsTool
 import com.example.shoppingagentdemo.tools.SearchProductsTool
-import com.google.adk.kt.events.Event
-import com.google.adk.kt.tools.BaseTool
 import com.google.adk.kt.types.Content
 import com.google.adk.kt.types.Role
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +34,7 @@ class ShoppingAgentViewModel : ViewModel() {
     private val productRepository = FakeProductRepository()
     private val searchProductsTool = SearchProductsTool(productRepository)
     private val compareProductsTool = CompareProductsTool()
+    private val adkEventMapper = AdkEventMapper(productRepository)
     private val mockAgent = MockShoppingAgent(
         searchProductsTool = searchProductsTool,
         compareProductsTool = compareProductsTool,
@@ -123,119 +123,14 @@ class ShoppingAgentViewModel : ViewModel() {
             steps = listOf(
                 AgentStep("Running Android ADK with ${remoteModelAgent.modelStatus()}"),
                 AgentStep("Loaded generated ADK tools: ${remoteModelAgent.toolNames()}"),
-            ) + events.mapNotNull { event -> event.toAgentStep() },
-            recommendations = events.recommendationsFromToolResults(),
-            reason = events.lastModelText()
+            ) + adkEventMapper.toSteps(events),
+            recommendations = adkEventMapper.toRecommendations(events),
+            reason = adkEventMapper.finalText(events)
                 ?: "Fake remote model did not return a final text response.",
         )
     }
 
     private fun AdkShoppingAgent.toolNames(): String {
         return tools.map { tool -> tool.name }.joinToString()
-    }
-
-    private fun Event.toAgentStep(): AgentStep? {
-        val functionCall = functionCalls().firstOrNull()
-        if (functionCall != null) {
-            return AgentStep(
-                """
-                Model requested tool: ${functionCall.name}
-                Args:
-                ${functionCall.args.toTraceLines()}
-                """.trimIndent(),
-            )
-        }
-
-        val functionResponse = functionResponses().firstOrNull()
-        if (functionResponse != null) {
-            return AgentStep(
-                """
-                Tool executed: ${functionResponse.name}
-                Result:
-                ${functionResponse.response.toTraceLines()}
-                """.trimIndent(),
-            )
-        }
-
-        val text = content?.parts?.mapNotNull { part -> part.text }?.joinToString("\n")
-        return text?.takeIf { it.isNotBlank() }?.let {
-            AgentStep(
-                """
-                Final response:
-                ${it.limitForTrace()}
-                """.trimIndent(),
-            )
-        }
-    }
-
-    private fun List<Event>.lastModelText(): String? {
-        return asReversed()
-            .firstNotNullOfOrNull { event ->
-                event.content
-                    ?.parts
-                    ?.mapNotNull { part -> part.text }
-                    ?.joinToString("\n")
-                    ?.takeIf { text -> text.isNotBlank() }
-            }
-    }
-
-    private fun List<Event>.recommendationsFromToolResults(): List<Product> {
-        val toolResultText = asReversed()
-            .flatMap { event -> event.functionResponses() }
-            .firstNotNullOfOrNull { response ->
-                (response.response[BaseTool.RESULT_KEY] as? String)
-                    ?.takeIf { result -> result.isNotBlank() }
-            }
-            ?: return emptyList()
-
-        val productIds = productRepository.allProducts().map { product -> product.id }
-        val rankedIds = productIds
-            .mapNotNull { id ->
-                val index = toolResultText.indexOf(id)
-                if (index >= 0) id to index else null
-            }
-            .sortedBy { (_, index) -> index }
-            .map { (id, _) -> id }
-
-        return rankedIds.mapNotNull { id ->
-            productRepository.allProducts().firstOrNull { product -> product.id == id }
-        }
-    }
-
-    private fun Map<String, Any?>.toTraceLines(): String {
-        if (isEmpty()) return "  (empty)"
-
-        return entries.joinToString(separator = "\n") { (key, value) ->
-            "  $key = ${value.toTraceValue()}"
-        }
-    }
-
-    private fun Any?.toTraceValue(): String {
-        return when (this) {
-            null -> "null"
-            is String -> limitForTrace()
-            is Collection<*> -> joinToString(
-                prefix = "[",
-                postfix = "]",
-                limit = 3,
-                truncated = "...",
-            ) { item -> item.toTraceValue() }
-            is Map<*, *> -> entries.joinToString(
-                prefix = "{",
-                postfix = "}",
-                limit = 3,
-                truncated = "...",
-            ) { (key, value) -> "$key=${value.toTraceValue()}" }
-            else -> toString()
-        }
-    }
-
-    private fun String.limitForTrace(maxLength: Int = 420): String {
-        val normalized = trim()
-        return if (normalized.length <= maxLength) {
-            normalized
-        } else {
-            normalized.take(maxLength) + "..."
-        }
     }
 }

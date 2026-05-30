@@ -74,6 +74,11 @@ fun ShoppingAgentScreen(
                         selectedBackend = uiState.backend,
                         onBackendChanged = onBackendChanged,
                     )
+                    Text(
+                        text = uiState.backend.status,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
 
                     OutlinedTextField(
                         value = uiState.input,
