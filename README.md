@@ -40,7 +40,7 @@ app/build/outputs/apk/debug/app-debug.apk
 - `NoModelProvider` is the default to avoid placing Gemini API keys in the Android app.
 - The project does not instantiate `Gemini` or provide an API key yet, so this branch does not call any cloud model.
 - The `ADK` UI mode currently verifies generated tools are loadable and intentionally skips model calls.
-- The `Remote Model` UI mode keeps Android ADK as the agent/tool runtime and reserves the remote boundary for model inference only.
+- The `Remote Model` UI mode keeps Android ADK as the agent/tool runtime and uses `FakeRemoteModel` to exercise the ADK runner/tool loop without network or API keys.
 - The mock app still uses typed `Product` objects internally.
 - The ADK-facing tool methods currently use simple `String` inputs/outputs because ADK 0.2.0 KSP generation did not accept `List<Product>` tool returns in this spike.
 - ADK 0.2.0 generates wrapper class names from Kotlin function names, so ADK-facing methods use a `ForAgent` suffix to avoid colliding with hand-written tool class names.

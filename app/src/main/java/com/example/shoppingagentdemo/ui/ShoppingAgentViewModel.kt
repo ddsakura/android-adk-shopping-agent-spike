@@ -6,15 +6,19 @@ import com.example.shoppingagentdemo.agent.AdkShoppingAgent
 import com.example.shoppingagentdemo.agent.AgentBackend
 import com.example.shoppingagentdemo.agent.AgentResult
 import com.example.shoppingagentdemo.agent.AgentStep
+import com.example.shoppingagentdemo.agent.FakeRemoteModelProvider
 import com.example.shoppingagentdemo.agent.MockShoppingAgent
-import com.example.shoppingagentdemo.agent.RemoteModelProvider
 import com.example.shoppingagentdemo.data.FakeProductRepository
 import com.example.shoppingagentdemo.data.Product
 import com.example.shoppingagentdemo.tools.CompareProductsTool
 import com.example.shoppingagentdemo.tools.SearchProductsTool
+import com.google.adk.kt.events.Event
+import com.google.adk.kt.types.Content
+import com.google.adk.kt.types.Role
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -40,7 +44,7 @@ class ShoppingAgentViewModel : ViewModel() {
     private val remoteModelAgent = AdkShoppingAgent(
         searchProductsTool = searchProductsTool,
         compareProductsTool = compareProductsTool,
-        modelProvider = RemoteModelProvider,
+        modelProvider = FakeRemoteModelProvider,
     )
 
     private val _uiState = MutableStateFlow(ShoppingAgentUiState())
@@ -94,20 +98,65 @@ class ShoppingAgentViewModel : ViewModel() {
         )
     }
 
-    private fun runRemoteModelSkeleton(input: String): AgentResult {
+    private suspend fun runRemoteModelSkeleton(input: String): AgentResult {
+        val runner = remoteModelAgent.createRunner()
+            ?: return AgentResult(
+                steps = listOf(
+                    AgentStep("Thinking with Android ADK + remote model boundary..."),
+                    AgentStep("Android ADK tools stay in app: ${remoteModelAgent.toolNames()}"),
+                    AgentStep("Model provider: ${remoteModelAgent.modelStatus()}"),
+                    AgentStep("Skipped remote model call for input: $input"),
+                ),
+                recommendations = emptyList(),
+                reason = "Remote Model 模式代表 Android 仍保留 ADK agent/tool workflow，remote 只負責 model inference 與 credential boundary；目前尚未實作遠端 ModelProvider。",
+            )
+
+        val events = runner.runAsync(
+            userId = "demo-user",
+            sessionId = "demo-session",
+            newMessage = Content.fromText(Role.USER, input),
+        ).toList()
+
         return AgentResult(
             steps = listOf(
-                AgentStep("Thinking with Android ADK + remote model boundary..."),
-                AgentStep("Android ADK tools stay in app: ${remoteModelAgent.toolNames()}"),
-                AgentStep("Model provider: ${remoteModelAgent.modelStatus()}"),
-                AgentStep("Skipped remote model call for input: $input"),
-            ),
+                AgentStep("Running Android ADK with ${remoteModelAgent.modelStatus()}"),
+                AgentStep("Loaded generated ADK tools: ${remoteModelAgent.toolNames()}"),
+            ) + events.mapNotNull { event -> event.toAgentStep() },
             recommendations = emptyList(),
-            reason = "Remote Model 模式代表 Android 仍保留 ADK agent/tool workflow，remote 只負責 model inference 與 credential boundary；目前尚未實作遠端 ModelProvider。",
+            reason = events.lastModelText()
+                ?: "Fake remote model did not return a final text response.",
         )
     }
 
     private fun AdkShoppingAgent.toolNames(): String {
         return tools.map { tool -> tool.name }.joinToString()
+    }
+
+    private fun Event.toAgentStep(): AgentStep? {
+        val functionCall = functionCalls().firstOrNull()
+        if (functionCall != null) {
+            return AgentStep("ADK model requested tool: ${functionCall.name}")
+        }
+
+        val functionResponse = functionResponses().firstOrNull()
+        if (functionResponse != null) {
+            return AgentStep("ADK executed tool: ${functionResponse.name}")
+        }
+
+        val text = content?.parts?.mapNotNull { part -> part.text }?.joinToString(" ")
+        return text?.takeIf { it.isNotBlank() }?.let {
+            AgentStep("ADK final response received")
+        }
+    }
+
+    private fun List<Event>.lastModelText(): String? {
+        return asReversed()
+            .firstNotNullOfOrNull { event ->
+                event.content
+                    ?.parts
+                    ?.mapNotNull { part -> part.text }
+                    ?.joinToString("\n")
+                    ?.takeIf { text -> text.isNotBlank() }
+            }
     }
 }
