@@ -135,17 +135,34 @@ class ShoppingAgentViewModel : ViewModel() {
     private fun Event.toAgentStep(): AgentStep? {
         val functionCall = functionCalls().firstOrNull()
         if (functionCall != null) {
-            return AgentStep("ADK model requested tool: ${functionCall.name}")
+            return AgentStep(
+                """
+                Model requested tool: ${functionCall.name}
+                Args:
+                ${functionCall.args.toTraceLines()}
+                """.trimIndent(),
+            )
         }
 
         val functionResponse = functionResponses().firstOrNull()
         if (functionResponse != null) {
-            return AgentStep("ADK executed tool: ${functionResponse.name}")
+            return AgentStep(
+                """
+                Tool executed: ${functionResponse.name}
+                Result:
+                ${functionResponse.response.toTraceLines()}
+                """.trimIndent(),
+            )
         }
 
-        val text = content?.parts?.mapNotNull { part -> part.text }?.joinToString(" ")
+        val text = content?.parts?.mapNotNull { part -> part.text }?.joinToString("\n")
         return text?.takeIf { it.isNotBlank() }?.let {
-            AgentStep("ADK final response received")
+            AgentStep(
+                """
+                Final response:
+                ${it.limitForTrace()}
+                """.trimIndent(),
+            )
         }
     }
 
@@ -158,5 +175,42 @@ class ShoppingAgentViewModel : ViewModel() {
                     ?.joinToString("\n")
                     ?.takeIf { text -> text.isNotBlank() }
             }
+    }
+
+    private fun Map<String, Any?>.toTraceLines(): String {
+        if (isEmpty()) return "  (empty)"
+
+        return entries.joinToString(separator = "\n") { (key, value) ->
+            "  $key = ${value.toTraceValue()}"
+        }
+    }
+
+    private fun Any?.toTraceValue(): String {
+        return when (this) {
+            null -> "null"
+            is String -> limitForTrace()
+            is Collection<*> -> joinToString(
+                prefix = "[",
+                postfix = "]",
+                limit = 3,
+                truncated = "...",
+            ) { item -> item.toTraceValue() }
+            is Map<*, *> -> entries.joinToString(
+                prefix = "{",
+                postfix = "}",
+                limit = 3,
+                truncated = "...",
+            ) { (key, value) -> "$key=${value.toTraceValue()}" }
+            else -> toString()
+        }
+    }
+
+    private fun String.limitForTrace(maxLength: Int = 420): String {
+        val normalized = trim()
+        return if (normalized.length <= maxLength) {
+            normalized
+        } else {
+            normalized.take(maxLength) + "..."
+        }
     }
 }
