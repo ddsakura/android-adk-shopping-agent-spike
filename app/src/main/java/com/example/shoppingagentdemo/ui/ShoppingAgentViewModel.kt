@@ -1,6 +1,9 @@
 package com.example.shoppingagentdemo.ui
 
 import androidx.lifecycle.ViewModel
+import com.example.shoppingagentdemo.agent.AdkShoppingAgent
+import com.example.shoppingagentdemo.agent.AgentBackend
+import com.example.shoppingagentdemo.agent.AgentResult
 import com.example.shoppingagentdemo.agent.AgentStep
 import com.example.shoppingagentdemo.agent.MockShoppingAgent
 import com.example.shoppingagentdemo.data.FakeProductRepository
@@ -14,15 +17,22 @@ import kotlinx.coroutines.flow.update
 
 data class ShoppingAgentUiState(
     val input: String = "我想找 3000 元以下適合通勤的藍牙耳機",
+    val backend: AgentBackend = AgentBackend.Mock,
     val steps: List<AgentStep> = emptyList(),
     val recommendations: List<Product> = emptyList(),
     val reason: String = "",
 )
 
 class ShoppingAgentViewModel : ViewModel() {
-    private val agent = MockShoppingAgent(
-        searchProductsTool = SearchProductsTool(FakeProductRepository()),
-        compareProductsTool = CompareProductsTool(),
+    private val searchProductsTool = SearchProductsTool(FakeProductRepository())
+    private val compareProductsTool = CompareProductsTool()
+    private val mockAgent = MockShoppingAgent(
+        searchProductsTool = searchProductsTool,
+        compareProductsTool = compareProductsTool,
+    )
+    private val adkAgent = AdkShoppingAgent(
+        searchProductsTool = searchProductsTool,
+        compareProductsTool = compareProductsTool,
     )
 
     private val _uiState = MutableStateFlow(ShoppingAgentUiState())
@@ -32,11 +42,25 @@ class ShoppingAgentViewModel : ViewModel() {
         _uiState.update { state -> state.copy(input = input) }
     }
 
+    fun onBackendChanged(backend: AgentBackend) {
+        _uiState.update { state ->
+            state.copy(
+                backend = backend,
+                steps = emptyList(),
+                recommendations = emptyList(),
+                reason = "",
+            )
+        }
+    }
+
     fun submit() {
         val input = _uiState.value.input.trim()
         if (input.isEmpty()) return
 
-        val result = agent.run(input)
+        val result = when (_uiState.value.backend) {
+            AgentBackend.Mock -> mockAgent.run(input)
+            AgentBackend.Adk -> runAdkSkeleton(input)
+        }
         _uiState.update { state ->
             state.copy(
                 steps = result.steps,
@@ -44,5 +68,22 @@ class ShoppingAgentViewModel : ViewModel() {
                 reason = result.reason,
             )
         }
+    }
+
+    private fun runAdkSkeleton(input: String): AgentResult {
+        val toolNames = adkAgent.tools
+            .map { tool -> tool.name }
+            .joinToString()
+
+        return AgentResult(
+            steps = listOf(
+                AgentStep("Thinking with ADK skeleton..."),
+                AgentStep("Loaded generated ADK tools: $toolNames"),
+                AgentStep("ADK runner is ready, but no Model is configured yet"),
+                AgentStep("Skipped model call for input: $input"),
+            ),
+            recommendations = emptyList(),
+            reason = "ADK tool layer 已可建立，但目前尚未注入 Gemini/其他 Model，因此這個模式只驗證架構接縫，不產生商品推薦。",
+        )
     }
 }

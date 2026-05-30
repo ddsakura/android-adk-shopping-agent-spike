@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -27,6 +28,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.shoppingagentdemo.agent.AgentBackend
 import com.example.shoppingagentdemo.data.Product
 
 @Composable
@@ -38,6 +40,7 @@ fun ShoppingAgentRoute(
     ShoppingAgentScreen(
         uiState = uiState,
         onInputChanged = viewModel::onInputChanged,
+        onBackendChanged = viewModel::onBackendChanged,
         onSubmit = viewModel::submit,
     )
 }
@@ -46,6 +49,7 @@ fun ShoppingAgentRoute(
 fun ShoppingAgentScreen(
     uiState: ShoppingAgentUiState,
     onInputChanged: (String) -> Unit,
+    onBackendChanged: (AgentBackend) -> Unit,
     onSubmit: () -> Unit,
 ) {
     Scaffold { contentPadding ->
@@ -66,6 +70,11 @@ fun ShoppingAgentScreen(
 
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BackendSelector(
+                        selectedBackend = uiState.backend,
+                        onBackendChanged = onBackendChanged,
+                    )
+
                     OutlinedTextField(
                         value = uiState.input,
                         onValueChange = onInputChanged,
@@ -96,6 +105,25 @@ fun ShoppingAgentScreen(
             items(uiState.recommendations, key = { product -> product.id }) { product ->
                 ProductCard(product)
             }
+        }
+    }
+}
+
+@Composable
+private fun BackendSelector(
+    selectedBackend: AgentBackend,
+    onBackendChanged: (AgentBackend) -> Unit,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AgentBackend.entries.forEach { backend ->
+            FilterChip(
+                selected = backend == selectedBackend,
+                onClick = { onBackendChanged(backend) },
+                label = { Text(backend.label) },
+            )
         }
     }
 }
@@ -194,6 +222,7 @@ private fun ShoppingAgentScreenPreview() {
         ShoppingAgentScreen(
             uiState = ShoppingAgentUiState(),
             onInputChanged = {},
+            onBackendChanged = {},
             onSubmit = {},
         )
     }
