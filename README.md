@@ -2,6 +2,9 @@
 
 Android spike project for validating an in-app shopping agent architecture with fake tool calling.
 
+See [Spike Architecture](docs/spike-architecture.md) for the full architecture, validation notes,
+limitations, and phase conclusion.
+
 ## Run
 
 ```sh
