@@ -13,6 +13,7 @@ import com.example.shoppingagentdemo.data.Product
 import com.example.shoppingagentdemo.tools.CompareProductsTool
 import com.example.shoppingagentdemo.tools.SearchProductsTool
 import com.google.adk.kt.events.Event
+import com.google.adk.kt.tools.BaseTool
 import com.google.adk.kt.types.Content
 import com.google.adk.kt.types.Role
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,7 +32,8 @@ data class ShoppingAgentUiState(
 )
 
 class ShoppingAgentViewModel : ViewModel() {
-    private val searchProductsTool = SearchProductsTool(FakeProductRepository())
+    private val productRepository = FakeProductRepository()
+    private val searchProductsTool = SearchProductsTool(productRepository)
     private val compareProductsTool = CompareProductsTool()
     private val mockAgent = MockShoppingAgent(
         searchProductsTool = searchProductsTool,
@@ -122,7 +124,7 @@ class ShoppingAgentViewModel : ViewModel() {
                 AgentStep("Running Android ADK with ${remoteModelAgent.modelStatus()}"),
                 AgentStep("Loaded generated ADK tools: ${remoteModelAgent.toolNames()}"),
             ) + events.mapNotNull { event -> event.toAgentStep() },
-            recommendations = emptyList(),
+            recommendations = events.recommendationsFromToolResults(),
             reason = events.lastModelText()
                 ?: "Fake remote model did not return a final text response.",
         )
@@ -175,6 +177,29 @@ class ShoppingAgentViewModel : ViewModel() {
                     ?.joinToString("\n")
                     ?.takeIf { text -> text.isNotBlank() }
             }
+    }
+
+    private fun List<Event>.recommendationsFromToolResults(): List<Product> {
+        val toolResultText = asReversed()
+            .flatMap { event -> event.functionResponses() }
+            .firstNotNullOfOrNull { response ->
+                (response.response[BaseTool.RESULT_KEY] as? String)
+                    ?.takeIf { result -> result.isNotBlank() }
+            }
+            ?: return emptyList()
+
+        val productIds = productRepository.allProducts().map { product -> product.id }
+        val rankedIds = productIds
+            .mapNotNull { id ->
+                val index = toolResultText.indexOf(id)
+                if (index >= 0) id to index else null
+            }
+            .sortedBy { (_, index) -> index }
+            .map { (id, _) -> id }
+
+        return rankedIds.mapNotNull { id ->
+            productRepository.allProducts().firstOrNull { product -> product.id == id }
+        }
     }
 
     private fun Map<String, Any?>.toTraceLines(): String {
