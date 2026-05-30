@@ -31,3 +31,10 @@ app/build/outputs/apk/debug/app-debug.apk
 - Convert tool classes to ADK tools with `@Tool`, `@Param`, and generated KSP tool bindings.
 - Move `FakeProductRepository` behind a repository interface when a real backend exists.
 - Map ADK execution events to `AgentStep` so the UI can keep rendering tool-calling progress.
+
+## ADK Tool Spike Notes
+
+- `AdkToolRegistry` references KSP-generated `generatedTools()` extensions so builds fail if tool generation breaks.
+- The mock app still uses typed `Product` objects internally.
+- The ADK-facing tool methods currently use simple `String` inputs/outputs because ADK 0.2.0 KSP generation did not accept `List<Product>` tool returns in this spike.
+- ADK 0.2.0 generates wrapper class names from Kotlin function names, so ADK-facing methods use a `ForAgent` suffix to avoid colliding with hand-written tool class names.
