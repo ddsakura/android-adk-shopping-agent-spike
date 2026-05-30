@@ -79,11 +79,11 @@ class ShoppingAgentViewModel : ViewModel() {
             steps = listOf(
                 AgentStep("Thinking with ADK skeleton..."),
                 AgentStep("Loaded generated ADK tools: $toolNames"),
-                AgentStep("ADK runner is ready, but no Model is configured yet"),
+                AgentStep("Model provider: ${adkAgent.modelStatus()}"),
                 AgentStep("Skipped model call for input: $input"),
             ),
             recommendations = emptyList(),
-            reason = "ADK tool layer 已可建立，但目前尚未注入 Gemini/其他 Model，因此這個模式只驗證架構接縫，不產生商品推薦。",
+            reason = "ADK tool layer 已可建立，但目前沒有安全的 ModelProvider，因此這個模式只驗證架構接縫，不產生商品推薦。",
         )
     }
 }

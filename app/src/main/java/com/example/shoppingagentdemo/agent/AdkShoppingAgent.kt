@@ -4,13 +4,13 @@ import com.example.shoppingagentdemo.tools.CompareProductsTool
 import com.example.shoppingagentdemo.tools.SearchProductsTool
 import com.google.adk.kt.agents.Instruction
 import com.google.adk.kt.agents.LlmAgent
-import com.google.adk.kt.models.Model
 import com.google.adk.kt.runners.InMemoryRunner
 import com.google.adk.kt.tools.FunctionTool
 
 class AdkShoppingAgent(
     private val searchProductsTool: SearchProductsTool,
     private val compareProductsTool: CompareProductsTool,
+    private val modelProvider: ModelProvider = NoModelProvider,
 ) {
     val tools: List<FunctionTool>
         get() = AdkToolRegistry.createTools(
@@ -18,7 +18,8 @@ class AdkShoppingAgent(
             compareProductsTool = compareProductsTool,
         )
 
-    fun createRunner(model: Model): InMemoryRunner {
+    fun createRunner(): InMemoryRunner? {
+        val model = modelProvider.getModel() ?: return null
         val agent = LlmAgent(
             name = "shopping_agent",
             model = model,
@@ -39,4 +40,6 @@ class AdkShoppingAgent(
             appName = "ShoppingAgentDemo",
         )
     }
+
+    fun modelStatus(): String = modelProvider.label
 }

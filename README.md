@@ -36,7 +36,8 @@ app/build/outputs/apk/debug/app-debug.apk
 ## ADK Tool Spike Notes
 
 - `AdkToolRegistry` references KSP-generated `generatedTools()` extensions so builds fail if tool generation breaks.
-- `AdkShoppingAgent` can build an ADK `LlmAgent` and `InMemoryRunner` when a `Model` is injected later.
+- `AdkShoppingAgent` can build an ADK `LlmAgent` and `InMemoryRunner` when a `ModelProvider` supplies a model later.
+- `NoModelProvider` is the default to avoid placing Gemini API keys in the Android app.
 - The project does not instantiate `Gemini` or provide an API key yet, so this branch does not call any cloud model.
 - The `ADK` UI mode currently verifies generated tools are loadable and intentionally skips model calls.
 - The mock app still uses typed `Product` objects internally.
