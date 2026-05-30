@@ -22,7 +22,7 @@ app/build/outputs/apk/debug/app-debug.apk
 - No paid API
 - Hardcoded product data
 - ADK Android dependencies are included, but runtime still uses a mock keyword parser
-- UI can switch between `Mock` and an `ADK` skeleton backend
+- UI can switch between `Mock`, `ADK`, and `Server Proxy` skeleton backends
 - Single Jetpack Compose screen
 
 ## ADK Replacement Points
@@ -43,3 +43,9 @@ app/build/outputs/apk/debug/app-debug.apk
 - The mock app still uses typed `Product` objects internally.
 - The ADK-facing tool methods currently use simple `String` inputs/outputs because ADK 0.2.0 KSP generation did not accept `List<Product>` tool returns in this spike.
 - ADK 0.2.0 generates wrapper class names from Kotlin function names, so ADK-facing methods use a `ForAgent` suffix to avoid colliding with hand-written tool class names.
+
+## Server Proxy Spike Notes
+
+- `ShoppingAgentService` defines the future Android-to-backend contract.
+- `FakeShoppingAgentService` returns static data and does not make network calls.
+- The intended production direction is to keep Gemini/API credentials on a backend proxy, not in the APK.

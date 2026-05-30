@@ -5,4 +5,5 @@ enum class AgentBackend(
 ) {
     Mock("Mock"),
     Adk("ADK"),
+    ServerProxy("Server Proxy"),
 }

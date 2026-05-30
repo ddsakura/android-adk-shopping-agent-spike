@@ -1,6 +1,7 @@
 package com.example.shoppingagentdemo.ui
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.example.shoppingagentdemo.agent.AdkShoppingAgent
 import com.example.shoppingagentdemo.agent.AgentBackend
 import com.example.shoppingagentdemo.agent.AgentResult
@@ -8,12 +9,17 @@ import com.example.shoppingagentdemo.agent.AgentStep
 import com.example.shoppingagentdemo.agent.MockShoppingAgent
 import com.example.shoppingagentdemo.data.FakeProductRepository
 import com.example.shoppingagentdemo.data.Product
+import com.example.shoppingagentdemo.network.FakeShoppingAgentService
+import com.example.shoppingagentdemo.network.ShoppingAgentRequest
+import com.example.shoppingagentdemo.network.ShoppingAgentService
+import com.example.shoppingagentdemo.network.toAgentResult
 import com.example.shoppingagentdemo.tools.CompareProductsTool
 import com.example.shoppingagentdemo.tools.SearchProductsTool
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 data class ShoppingAgentUiState(
     val input: String = "我想找 3000 元以下適合通勤的藍牙耳機",
@@ -34,6 +40,7 @@ class ShoppingAgentViewModel : ViewModel() {
         searchProductsTool = searchProductsTool,
         compareProductsTool = compareProductsTool,
     )
+    private val shoppingAgentService: ShoppingAgentService = FakeShoppingAgentService()
 
     private val _uiState = MutableStateFlow(ShoppingAgentUiState())
     val uiState: StateFlow<ShoppingAgentUiState> = _uiState.asStateFlow()
@@ -57,16 +64,19 @@ class ShoppingAgentViewModel : ViewModel() {
         val input = _uiState.value.input.trim()
         if (input.isEmpty()) return
 
-        val result = when (_uiState.value.backend) {
-            AgentBackend.Mock -> mockAgent.run(input)
-            AgentBackend.Adk -> runAdkSkeleton(input)
-        }
-        _uiState.update { state ->
-            state.copy(
-                steps = result.steps,
-                recommendations = result.recommendations,
-                reason = result.reason,
-            )
+        viewModelScope.launch {
+            val result = when (_uiState.value.backend) {
+                AgentBackend.Mock -> mockAgent.run(input)
+                AgentBackend.Adk -> runAdkSkeleton(input)
+                AgentBackend.ServerProxy -> runServerProxy(input)
+            }
+            _uiState.update { state ->
+                state.copy(
+                    steps = result.steps,
+                    recommendations = result.recommendations,
+                    reason = result.reason,
+                )
+            }
         }
     }
 
@@ -85,5 +95,11 @@ class ShoppingAgentViewModel : ViewModel() {
             recommendations = emptyList(),
             reason = "ADK tool layer 已可建立，但目前沒有安全的 ModelProvider，因此這個模式只驗證架構接縫，不產生商品推薦。",
         )
+    }
+
+    private suspend fun runServerProxy(input: String): AgentResult {
+        return shoppingAgentService
+            .runAgent(ShoppingAgentRequest(userInput = input))
+            .toAgentResult()
     }
 }
