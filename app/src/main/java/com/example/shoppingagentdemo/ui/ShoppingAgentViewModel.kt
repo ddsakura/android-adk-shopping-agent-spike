@@ -15,6 +15,7 @@ import com.example.shoppingagentdemo.tools.CompareProductsTool
 import com.example.shoppingagentdemo.tools.SearchProductsTool
 import com.google.adk.kt.types.Content
 import com.google.adk.kt.types.Role
+import com.google.adk.kt.runners.InMemoryRunner
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,11 +24,22 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
 
+enum class ChatRole {
+    User,
+    Assistant,
+}
+
+data class ChatMessage(
+    val role: ChatRole,
+    val text: String,
+)
+
 data class ShoppingAgentUiState(
     val input: String = "我想找 3000 元以下適合通勤的藍牙耳機",
     val backend: AgentBackend = AgentBackend.Mock,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
+    val messages: List<ChatMessage> = emptyList(),
     val steps: List<AgentStep> = emptyList(),
     val recommendations: List<Product> = emptyList(),
     val reason: String = "",
@@ -51,6 +63,7 @@ class ShoppingAgentViewModel : ViewModel() {
         compareProductsTool = compareProductsTool,
         modelProvider = RemoteModelProvider,
     )
+    private var remoteModelRunner: InMemoryRunner? = null
 
     private val _uiState = MutableStateFlow(ShoppingAgentUiState())
     val uiState: StateFlow<ShoppingAgentUiState> = _uiState.asStateFlow()
@@ -65,6 +78,24 @@ class ShoppingAgentViewModel : ViewModel() {
                 backend = backend,
                 isLoading = false,
                 errorMessage = null,
+                messages = emptyList(),
+                steps = emptyList(),
+                recommendations = emptyList(),
+                reason = "",
+            )
+        }
+        if (backend == AgentBackend.RemoteModel) {
+            remoteModelRunner = null
+        }
+    }
+
+    fun resetConversation() {
+        remoteModelRunner = null
+        _uiState.update { state ->
+            state.copy(
+                isLoading = false,
+                errorMessage = null,
+                messages = emptyList(),
                 steps = emptyList(),
                 recommendations = emptyList(),
                 reason = "",
@@ -79,8 +110,10 @@ class ShoppingAgentViewModel : ViewModel() {
         viewModelScope.launch {
             _uiState.update { state ->
                 state.copy(
+                    input = "",
                     isLoading = true,
                     errorMessage = null,
+                    messages = state.messages + ChatMessage(ChatRole.User, input),
                     steps = listOf(AgentStep("Running ${state.backend.label}...")),
                     recommendations = emptyList(),
                     reason = "",
@@ -97,6 +130,7 @@ class ShoppingAgentViewModel : ViewModel() {
                 _uiState.update { state ->
                     state.copy(
                         isLoading = false,
+                        messages = state.messages + ChatMessage(ChatRole.Assistant, result.reason),
                         steps = result.steps,
                         recommendations = result.recommendations,
                         reason = result.reason,
@@ -107,6 +141,7 @@ class ShoppingAgentViewModel : ViewModel() {
                     state.copy(
                         isLoading = false,
                         errorMessage = error.toDisplayMessage(),
+                        messages = state.messages + ChatMessage(ChatRole.Assistant, error.toDisplayMessage()),
                         steps = state.steps + AgentStep("Failed: ${error.toDisplayMessage()}"),
                     )
                 }
@@ -128,7 +163,9 @@ class ShoppingAgentViewModel : ViewModel() {
     }
 
     private suspend fun runRemoteModelSkeleton(input: String): AgentResult {
-        val runner = remoteModelAgent.createRunner()
+        val runner = remoteModelRunner ?: remoteModelAgent.createRunner()?.also { createdRunner ->
+            remoteModelRunner = createdRunner
+        }
             ?: return AgentResult(
                 steps = listOf(
                     AgentStep("Thinking with Android ADK + remote model boundary..."),
@@ -150,6 +187,7 @@ class ShoppingAgentViewModel : ViewModel() {
             steps = listOf(
                 AgentStep("Running Android ADK with ${remoteModelAgent.modelStatus()}"),
                 AgentStep("Loaded generated ADK tools: ${remoteModelAgent.toolNames()}"),
+                AgentStep("Session: userId=demo-user, sessionId=demo-session"),
                 AgentStep(events.toRemoteModelDebugSummary()),
             ) + adkEventMapper.toSteps(events),
             recommendations = adkEventMapper.toRecommendations(events),

@@ -17,6 +17,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -45,6 +46,7 @@ fun ShoppingAgentRoute(
         uiState = uiState,
         onInputChanged = viewModel::onInputChanged,
         onBackendChanged = viewModel::onBackendChanged,
+        onResetConversation = viewModel::resetConversation,
         onSubmit = viewModel::submit,
     )
 }
@@ -54,6 +56,7 @@ fun ShoppingAgentScreen(
     uiState: ShoppingAgentUiState,
     onInputChanged: (String) -> Unit,
     onBackendChanged: (AgentBackend) -> Unit,
+    onResetConversation: () -> Unit,
     onSubmit: () -> Unit,
 ) {
     Scaffold { contentPadding ->
@@ -92,25 +95,43 @@ fun ShoppingAgentScreen(
                         label = { Text("需求") },
                     )
 
-                    Button(
-                        onClick = onSubmit,
-                        modifier = Modifier.align(Alignment.End),
-                        enabled = !uiState.isLoading && uiState.input.isNotBlank(),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (uiState.isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier
-                                    .width(18.dp)
-                                    .height(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("執行中")
-                        } else {
-                            Text("送出")
+                        OutlinedButton(
+                            onClick = onResetConversation,
+                            enabled = !uiState.isLoading && uiState.messages.isNotEmpty(),
+                        ) {
+                            Text("清空對話")
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = onSubmit,
+                            enabled = !uiState.isLoading && uiState.input.isNotBlank(),
+                        ) {
+                            if (uiState.isLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier
+                                        .width(18.dp)
+                                        .height(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("執行中")
+                            } else {
+                                Text("送出")
+                            }
                         }
                     }
+                }
+            }
+
+            if (uiState.messages.isNotEmpty()) {
+                item {
+                    ConversationSection(uiState.messages)
                 }
             }
 
@@ -152,6 +173,60 @@ private fun BackendSelector(
                 onClick = { onBackendChanged(backend) },
                 label = { Text(backend.label) },
             )
+        }
+    }
+}
+
+@Composable
+private fun ConversationSection(messages: List<ChatMessage>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "對話",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            messages.forEach { message ->
+                ChatBubble(message)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatBubble(message: ChatMessage) {
+    val isUser = message.role == ChatRole.User
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(0.86f),
+            tonalElevation = if (isUser) 3.dp else 1.dp,
+            color = if (isUser) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            },
+            contentColor = if (isUser) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = if (isUser) "User" else "Agent",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(text = message.text)
+            }
         }
     }
 }
@@ -304,6 +379,7 @@ private fun ShoppingAgentScreenPreview() {
             uiState = ShoppingAgentUiState(),
             onInputChanged = {},
             onBackendChanged = {},
+            onResetConversation = {},
             onSubmit = {},
         )
     }
