@@ -14,7 +14,7 @@ import java.net.URL
 class HttpRemoteModel(
     private val endpoint: String,
     private val modelName: String,
-    private val mapper: GeminiJsonMapper = GeminiJsonMapper(),
+    private val mapper: RemoteModelJsonMapper,
 ) : Model {
     override val name: String = modelName
 
@@ -26,7 +26,7 @@ class HttpRemoteModel(
 
     private fun callProxy(request: LlmRequest): LlmResponse {
         return try {
-            val payload = mapper.toProxyRequest(request, modelName).toString()
+            val payload = mapper.toRequestBody(request, modelName)
             val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 15_000
@@ -49,10 +49,10 @@ class HttpRemoteModel(
             if (connection.responseCode in 200..299) {
                 mapper.toLlmResponse(responseBody)
             } else {
-                LlmResponse(errorMessage = "Remote model proxy failed: $responseBody")
+                LlmResponse(errorMessage = "Remote model call failed: $responseBody")
             }
         } catch (error: IOException) {
-            LlmResponse(errorMessage = "Remote model proxy unavailable: ${error.message}")
+            LlmResponse(errorMessage = "Remote model unavailable: ${error.message}")
         } catch (error: RuntimeException) {
             LlmResponse(errorMessage = "Remote model response parse failed: ${error.message}")
         }

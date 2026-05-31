@@ -15,14 +15,18 @@ import com.google.adk.kt.types.Type
 import org.json.JSONArray
 import org.json.JSONObject
 
-class GeminiJsonMapper {
+class GeminiJsonMapper : RemoteModelJsonMapper {
+    override fun toRequestBody(request: LlmRequest, modelName: String): String {
+        return toProxyRequest(request, modelName).toString()
+    }
+
     fun toProxyRequest(request: LlmRequest, modelName: String): JSONObject {
         return JSONObject()
             .put("model", modelName)
             .put("request", toGeminiRequest(request))
     }
 
-    fun toLlmResponse(responseBody: String): LlmResponse {
+    override fun toLlmResponse(responseBody: String): LlmResponse {
         val root = JSONObject(responseBody)
         val candidate = root.optJSONArray("candidates")?.optJSONObject(0)
         val content = candidate?.optJSONObject("content")

@@ -14,6 +14,6 @@ enum class AgentBackend(
     ),
     RemoteModel(
         label = "Remote Model",
-        status = "Android ADK runs the agent/tool loop; model inference goes through a local Gemini proxy.",
+        status = "Android ADK runs the agent/tool loop; model inference goes directly to LM Studio.",
     ),
 }

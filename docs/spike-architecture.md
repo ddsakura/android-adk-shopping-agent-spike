@@ -14,7 +14,7 @@ The app has three selectable backend modes in the Compose UI.
 | --- | --- | --- | --- |
 | `Mock` | Validate UI and local recommendation flow quickly. | No | No |
 | `ADK` | Validate ADK dependencies, KSP tool generation, and tool registry wiring. | Yes | No |
-| `Remote Model` | Run the Android ADK agent/tool loop with a local proxy to a real Gemini model. | Yes | Real, optional |
+| `Remote Model` | Run the Android ADK agent/tool loop with direct LM Studio local inference. | Yes | Real, optional |
 
 ## Architecture
 
@@ -33,9 +33,10 @@ flowchart TD
 
     Remote --> Runner["ADK InMemoryRunner + LlmAgent"]
     Runner --> HttpModel["HttpRemoteModel"]
-    HttpModel --> Proxy["Local Gemini proxy"]
-    Proxy --> Gemini["Gemini API"]
-    Gemini --> HttpModel
+    HttpModel --> Mapper["OpenAiCompatibleJsonMapper"]
+    Mapper --> LmStudio["LM Studio"]
+    LmStudio --> Mapper
+    Mapper --> HttpModel
     HttpModel --> Runner
     Runner --> Generated
     Generated --> LocalTools
@@ -65,6 +66,10 @@ Agent layer:
 - `NoModelProvider`
 - `RemoteModelProvider`
 - `HttpRemoteModel`
+- `RemoteModelJsonMapper`
+- `OpenAiCompatibleJsonMapper`
+- `LmStudioModelProvider`
+- `GeminiModelProvider`
 - `GeminiJsonMapper`
 - `FakeRemoteModelProvider`
 - `FakeRemoteModel`
@@ -123,8 +128,8 @@ User input
 -> ADK InMemoryRunner
 -> LlmAgent
 -> HttpRemoteModel
--> local Gemini proxy
--> Gemini API
+-> OpenAiCompatibleJsonMapper
+-> LM Studio local server
 -> function call response
 -> function call: searchProductsForAgent
 -> generated SearchProducts tool
@@ -135,22 +140,31 @@ User input
 -> UI trace + product cards
 ```
 
-`HttpRemoteModel` converts ADK `LlmRequest` values into Gemini REST requests and converts Gemini responses back into ADK `LlmResponse` values. A tiny local proxy holds `GEMINI_API_KEY` and forwards requests to Gemini. The proxy does not execute shopping tools and does not own the shopping agent.
+`HttpRemoteModel` delegates provider JSON formatting to `RemoteModelJsonMapper`. The current default is `OpenAiCompatibleJsonMapper`, which converts ADK `LlmRequest` values into LM Studio/OpenAI-compatible chat completion requests and converts `tool_calls` back into ADK `FunctionCall` responses.
+
+Gemini remains available through `GeminiModelProvider` and `GeminiJsonMapper`, but it requires a local proxy because the Gemini API key should not be placed in the APK.
 
 This keeps the architecture aligned with the spike goal:
 
 - Android owns the ADK agent.
 - Android owns the tool workflow.
 - Android receives and maps ADK events.
-- The remote boundary provides model inference/credential handling only.
+- The model boundary provides model inference only for LM Studio, or model inference plus credential handling for Gemini.
 
-Run the local proxy:
+Run LM Studio with `google/gemma-4-e4b`, then run the app on an emulator and choose `Remote Model`. The app calls `http://10.0.2.2:1234/v1/chat/completions`, where `10.0.2.2` is the emulator alias for the host machine.
+
+Smoke-test LM Studio and the selected model before running the app:
+
+```sh
+./tools/lmstudio-tool-smoke-test.sh
+./tools/lmstudio-tool-flow-smoke-test.sh
+```
+
+For Gemini, start the local proxy and point `RemoteModelProvider` to `GeminiModelProvider`:
 
 ```sh
 GEMINI_API_KEY=your_key_here node tools/local-model-proxy/server.mjs
 ```
-
-Then run the app on an emulator and choose `Remote Model`. The app calls `http://10.0.2.2:8787/model/generate`, where `10.0.2.2` is the emulator alias for the host machine.
 
 ## What Was Validated
 
@@ -165,7 +179,8 @@ This phase validates:
 - ADK events can be mapped into Compose-friendly execution steps.
 - Tool results can be mapped back into app state and product cards.
 - The whole flow can run without server-side ADK.
-- The `Remote Model` path can call a real Gemini model without placing the API key in the APK.
+- The `Remote Model` path can call a real local LM Studio model without a proxy.
+- The Gemini path can call a real cloud model without placing the API key in the APK.
 
 ## Important Findings
 
@@ -177,12 +192,21 @@ This phase validates:
 - A remote model boundary can preserve the value of Android ADK if Android still owns the agent and tools.
 - Moving the whole shopping agent to a backend would stop validating ADK for Android.
 - Gemini function calling maps closely to the ADK loop: model returns `functionCall`, ADK executes the tool, then the tool result goes back to the model.
+- LM Studio's OpenAI-compatible `tool_calls` format also maps cleanly to the ADK loop.
 
 ## Security Decision
 
 Do not place a real Gemini/API key in the Android APK.
 
-The development path is:
+The local development path is:
+
+```text
+Android ADK agent/tool workflow
+-> LM Studio local endpoint
+-> local model
+```
+
+The Gemini development path is:
 
 ```text
 Android ADK agent/tool workflow
@@ -229,10 +253,10 @@ Phase 1 is complete:
 
 ## Phase 2 Direction
 
-Phase 2 has started by replacing the fake remote boundary with `HttpRemoteModel` and a local Gemini proxy. This now validates the real model segment while keeping the agent/tool workflow in Android.
+Phase 2 has started by replacing the fake remote boundary with `HttpRemoteModel`, provider-specific JSON mappers, and a direct LM Studio provider. This now validates the real model segment while keeping the agent/tool workflow in Android.
 
 Remaining production gaps:
 
-- Replace the local proxy with an authenticated model gateway.
+- Replace any cloud-model local proxy with an authenticated model gateway.
 - Add UI-visible handling for invalid model tool args.
 - Add multi-intent and multi-turn scenarios to test whether ADK provides value beyond feasibility.
