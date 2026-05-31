@@ -160,6 +160,7 @@ Smoke-test LM Studio and the selected model before running the app:
 ```sh
 ./tools/lmstudio-tool-smoke-test.sh
 ./tools/lmstudio-tool-flow-smoke-test.sh
+./tools/lmstudio-multiturn-smoke-test.sh
 ```
 
 For Gemini, start the local proxy and point `RemoteModelProvider` to `GeminiModelProvider`:
@@ -183,6 +184,7 @@ This phase validates:
 - The whole flow can run without server-side ADK.
 - The `Remote Model` path can call a real local LM Studio model without a proxy.
 - The Gemini path can call a real cloud model without placing the API key in the APK.
+- The `Remote Model` path can preserve multi-turn conversation state through a single ADK in-memory session.
 
 ## Important Findings
 
@@ -195,6 +197,7 @@ This phase validates:
 - Moving the whole shopping agent to a backend would stop validating ADK for Android.
 - Gemini function calling maps closely to the ADK loop: model returns `functionCall`, ADK executes the tool, then the tool result goes back to the model.
 - LM Studio's OpenAI-compatible `tool_calls` format also maps cleanly to the ADK loop.
+- Multi-turn behavior is not only a UI concern. The ViewModel retains the ADK runner for the current conversation, so the same `userId` and `sessionId` can accumulate ADK events and model history across turns.
 
 ## Security Decision
 
@@ -253,6 +256,7 @@ LM Studio provider smoke tests:
 ```sh
 ./tools/lmstudio-tool-smoke-test.sh
 ./tools/lmstudio-tool-flow-smoke-test.sh
+./tools/lmstudio-multiturn-smoke-test.sh
 ```
 
 ## Phase 1 Conclusion
@@ -269,7 +273,52 @@ Remaining production gaps:
 
 - Replace any cloud-model local proxy with an authenticated model gateway.
 - Add UI-visible handling for invalid model tool args.
-- Add multi-intent and multi-turn scenarios to test whether ADK provides value beyond feasibility.
+- Add multi-intent scenarios to test whether ADK provides value beyond feasibility.
+
+## Phase 3: Multi-Turn Conversation
+
+Phase 3 adds a chat-style UI and keeps one ADK `InMemoryRunner` for the current `Remote Model` conversation. This preserves the same ADK session:
+
+```text
+userId = demo-user
+sessionId = demo-session
+```
+
+The validated multi-turn flow is:
+
+```text
+User: 我想找 3000 元以下適合通勤的藍牙耳機
+Agent: Calls searchProductsForAgent, calls compareProductsForAgent, then recommends products.
+
+User: 那有沒有便宜一點的？
+Agent: Reuses prior shopping context and refines the answer.
+
+User: 不要入耳式
+Agent: Treats this as a new constraint, calls tools again, and recommends open-fit options.
+
+User: 那最推薦哪個？
+Agent: Uses the accumulated constraints and recommends the best fit.
+```
+
+This phase validates that ADK can help carry conversation state across turns when Android keeps the session alive. The model may call tools again when the user adds a constraint, or answer directly when the existing session context is enough.
+
+Verification used:
+
+```sh
+./tools/lmstudio-multiturn-smoke-test.sh
+./gradlew :app:testDebugUnitTest
+./gradlew :app:assembleDebug
+```
+
+The emulator was also checked with the Android CLI path:
+
+```sh
+android run --device=Pixel_10_Pro --apks=app/build/outputs/apk/debug/app-debug.apk
+android layout --device=Pixel_10_Pro --pretty
+android screen capture -o=/private/tmp/android-adk-multiturn.png
+```
+
+Manual emulator validation confirmed that a follow-up such as `cheaper` can be answered in the context of the previous shopping request. In that specific emulator run, the second turn returned `modelFunctionCalls = 0`, which means the model answered from the retained session context instead of calling a tool again.
 
 ## Final Spike Result
 
@@ -298,15 +347,15 @@ Final classification:
 
 ```text
 Feasibility: proven
-Value over hand-written orchestration: not yet proven
+Short multi-turn feasibility: proven
+Value over hand-written orchestration: partially explored, not fully proven
 Production readiness: not the goal of this spike
 ```
 
-The most important learning is that ADK's value is not in making a single tool call possible. A small hand-written orchestrator could do that. ADK starts to matter when the app needs a standard way to declare tools, run model/tool/model loops, preserve event traces, and swap model providers while keeping app-side tools in Android.
+The most important learning is that ADK's value is not in making a single tool call possible. A small hand-written orchestrator could do that. ADK starts to matter when the app needs a standard way to declare tools, run model/tool/model loops, preserve event traces, retain session history, and swap model providers while keeping app-side tools in Android.
 
 Recommended next spike:
 
 - Add multiple user intents: search, compare two named products, ask whether one product fits a scenario, refine budget, and exclude a preference.
-- Add multi-turn context: "那有沒有便宜一點的？", "不要入耳式", "那最推薦哪個？"
 - Compare the ADK implementation against a small hand-written orchestrator.
 - Decide whether ADK reduces complexity enough to become the default agent layer for future Android experiments.
