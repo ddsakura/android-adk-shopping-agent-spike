@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.shoppingagentdemo.agent.AgentBackend
@@ -93,14 +95,33 @@ fun ShoppingAgentScreen(
                     Button(
                         onClick = onSubmit,
                         modifier = Modifier.align(Alignment.End),
+                        enabled = !uiState.isLoading && uiState.input.isNotBlank(),
                     ) {
-                        Text("送出")
+                        if (uiState.isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .width(18.dp)
+                                    .height(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("執行中")
+                        } else {
+                            Text("送出")
+                        }
                     }
                 }
             }
 
             item {
                 AgentStepsSection(uiState)
+            }
+
+            uiState.errorMessage?.let { errorMessage ->
+                item {
+                    ErrorMessage(errorMessage)
+                }
             }
 
             if (uiState.reason.isNotEmpty()) {
@@ -146,7 +167,7 @@ private fun AgentStepsSection(uiState: ShoppingAgentUiState) {
 
         if (uiState.steps.isEmpty()) {
             Text(
-                text = "送出需求後會顯示 mock agent 的 tool calling steps。",
+                text = "送出需求後會顯示 agent 的 tool calling steps。",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
@@ -163,6 +184,32 @@ private fun AgentStepsSection(uiState: ShoppingAgentUiState) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ErrorMessage(message: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "執行失敗",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                lineHeight = 20.sp,
+            )
         }
     }
 }

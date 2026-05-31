@@ -21,10 +21,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 data class ShoppingAgentUiState(
     val input: String = "我想找 3000 元以下適合通勤的藍牙耳機",
     val backend: AgentBackend = AgentBackend.Mock,
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
     val steps: List<AgentStep> = emptyList(),
     val recommendations: List<Product> = emptyList(),
     val reason: String = "",
@@ -60,6 +63,8 @@ class ShoppingAgentViewModel : ViewModel() {
         _uiState.update { state ->
             state.copy(
                 backend = backend,
+                isLoading = false,
+                errorMessage = null,
                 steps = emptyList(),
                 recommendations = emptyList(),
                 reason = "",
@@ -69,20 +74,42 @@ class ShoppingAgentViewModel : ViewModel() {
 
     fun submit() {
         val input = _uiState.value.input.trim()
-        if (input.isEmpty()) return
+        if (input.isEmpty() || _uiState.value.isLoading) return
 
         viewModelScope.launch {
-            val result = when (_uiState.value.backend) {
-                AgentBackend.Mock -> mockAgent.run(input)
-                AgentBackend.Adk -> runAdkSkeleton(input)
-                AgentBackend.RemoteModel -> runRemoteModelSkeleton(input)
-            }
             _uiState.update { state ->
                 state.copy(
-                    steps = result.steps,
-                    recommendations = result.recommendations,
-                    reason = result.reason,
+                    isLoading = true,
+                    errorMessage = null,
+                    steps = listOf(AgentStep("Running ${state.backend.label}...")),
+                    recommendations = emptyList(),
+                    reason = "",
                 )
+            }
+
+            runCatching {
+                when (_uiState.value.backend) {
+                    AgentBackend.Mock -> mockAgent.run(input)
+                    AgentBackend.Adk -> runAdkSkeleton(input)
+                    AgentBackend.RemoteModel -> runRemoteModelSkeleton(input)
+                }
+            }.onSuccess { result ->
+                _uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        steps = result.steps,
+                        recommendations = result.recommendations,
+                        reason = result.reason,
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        errorMessage = error.toDisplayMessage(),
+                        steps = state.steps + AgentStep("Failed: ${error.toDisplayMessage()}"),
+                    )
+                }
             }
         }
     }
@@ -150,5 +177,12 @@ class ShoppingAgentViewModel : ViewModel() {
               modelFunctionCalls = $functionCallCount
               androidToolResponses = $functionResponseCount
         """.trimIndent()
+    }
+
+    private fun Throwable.toDisplayMessage(): String {
+        return when (this) {
+            is IOException -> "無法連線到 model provider，請確認 LM Studio local server 是否已啟動。"
+            else -> message?.takeIf { it.isNotBlank() } ?: "Agent 執行失敗，請稍後再試。"
+        }
     }
 }
