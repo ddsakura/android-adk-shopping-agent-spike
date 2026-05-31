@@ -123,14 +123,32 @@ class ShoppingAgentViewModel : ViewModel() {
             steps = listOf(
                 AgentStep("Running Android ADK with ${remoteModelAgent.modelStatus()}"),
                 AgentStep("Loaded generated ADK tools: ${remoteModelAgent.toolNames()}"),
+                AgentStep(events.toRemoteModelDebugSummary()),
             ) + adkEventMapper.toSteps(events),
             recommendations = adkEventMapper.toRecommendations(events),
             reason = adkEventMapper.finalText(events)
-                ?: "Fake remote model did not return a final text response.",
+                ?: "Remote model did not return a final text response.",
         )
     }
 
     private fun AdkShoppingAgent.toolNames(): String {
         return tools.map { tool -> tool.name }.joinToString()
+    }
+
+    private fun List<com.google.adk.kt.events.Event>.toRemoteModelDebugSummary(): String {
+        val functionCallCount = sumOf { event ->
+            event.content?.parts?.count { part -> part.functionCall != null } ?: 0
+        }
+        val functionResponseCount = sumOf { event ->
+            event.content?.parts?.count { part -> part.functionResponse != null } ?: 0
+        }
+
+        return """
+            Remote model debug:
+              provider = ${remoteModelAgent.modelStatus()}
+              adkEvents = $size
+              modelFunctionCalls = $functionCallCount
+              androidToolResponses = $functionResponseCount
+        """.trimIndent()
     }
 }
