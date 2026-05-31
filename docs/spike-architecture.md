@@ -260,3 +260,43 @@ Remaining production gaps:
 - Replace any cloud-model local proxy with an authenticated model gateway.
 - Add UI-visible handling for invalid model tool args.
 - Add multi-intent and multi-turn scenarios to test whether ADK provides value beyond feasibility.
+
+## Final Spike Result
+
+This spike is complete for the original goal:
+
+> Verify that an Android app can host a Google ADK agent/tool workflow and connect it to a real model without moving the shopping agent to a backend.
+
+The completed path is:
+
+```text
+Compose UI
+-> ShoppingAgentViewModel
+-> Android ADK InMemoryRunner / LlmAgent
+-> HttpRemoteModel
+-> OpenAiCompatibleJsonMapper
+-> LM Studio + google/gemma-4-e4b
+-> model tool_calls
+-> ADK generated FunctionTool wrappers
+-> SearchProductsTool / CompareProductsTool
+-> tool responses back to model
+-> final Traditional Chinese recommendation
+-> UI trace, debug summary, recommendations, loading, and error states
+```
+
+Final classification:
+
+```text
+Feasibility: proven
+Value over hand-written orchestration: not yet proven
+Production readiness: not the goal of this spike
+```
+
+The most important learning is that ADK's value is not in making a single tool call possible. A small hand-written orchestrator could do that. ADK starts to matter when the app needs a standard way to declare tools, run model/tool/model loops, preserve event traces, and swap model providers while keeping app-side tools in Android.
+
+Recommended next spike:
+
+- Add multiple user intents: search, compare two named products, ask whether one product fits a scenario, refine budget, and exclude a preference.
+- Add multi-turn context: "那有沒有便宜一點的？", "不要入耳式", "那最推薦哪個？"
+- Compare the ADK implementation against a small hand-written orchestrator.
+- Decide whether ADK reduces complexity enough to become the default agent layer for future Android experiments.

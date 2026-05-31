@@ -136,3 +136,34 @@ flowchart TD
 - Tool API design matters: simple scalar/string contracts worked better than returning nested `List<Product>` in ADK 0.2.0.
 - A remote model boundary still preserves the value of Android ADK as long as Android owns the agent/tool workflow.
 - The current real-model integration can use LM Studio directly. A production cloud model version still needs a proper authenticated model gateway.
+
+## Final Notes
+
+This spike is complete for feasibility:
+
+```text
+Compose UI
+-> ViewModel
+-> Android ADK InMemoryRunner / LlmAgent
+-> LM Studio local model
+-> model tool_calls
+-> Android ADK generated tools
+-> app-side SearchProductsTool / CompareProductsTool
+-> tool results back to model
+-> final recommendation
+```
+
+What this proved:
+
+- Android ADK can run the agent/tool workflow inside the app.
+- A real local LLM can drive ADK tool calls through an OpenAI-compatible adapter.
+- The tool workflow can stay in Android while the model is replaceable.
+- The UI can show useful trace/debug evidence for model calls, tool calls, and tool responses.
+
+What this did not prove yet:
+
+- ADK is clearly better than a hand-written orchestrator for this small two-tool flow.
+- Multi-intent and multi-turn shopping conversations are easier with ADK.
+- Cloud model production deployment is ready; Gemini still needs a secure authenticated gateway.
+
+The next spike should focus on ADK value, not ADK feasibility.
