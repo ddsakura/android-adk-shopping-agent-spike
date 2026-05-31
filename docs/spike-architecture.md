@@ -16,6 +16,8 @@ The app has three selectable backend modes in the Compose UI.
 | `ADK` | Validate ADK dependencies, KSP tool generation, and tool registry wiring. | Yes | No |
 | `Remote Model` | Run the Android ADK agent/tool loop with direct LM Studio local inference. | Yes | Real, optional |
 
+This is a local spike configuration. The Android manifest enables cleartext HTTP so the emulator can call LM Studio on the host machine through `10.0.2.2`. A production app should replace this with HTTPS and a proper model gateway when needed.
+
 ## Architecture
 
 ```mermaid
@@ -232,6 +234,7 @@ Current unit tests cover:
 - `CompareProductsTool`
 - `FakeRemoteModel`
 - `AdkEventMapper`
+- `OpenAiCompatibleJsonMapper`
 
 Run:
 
@@ -245,6 +248,13 @@ Build:
 ./gradlew :app:assembleDebug
 ```
 
+LM Studio provider smoke tests:
+
+```sh
+./tools/lmstudio-tool-smoke-test.sh
+./tools/lmstudio-tool-flow-smoke-test.sh
+```
+
 ## Phase 1 Conclusion
 
 Phase 1 is complete:
@@ -253,7 +263,7 @@ Phase 1 is complete:
 
 ## Phase 2 Direction
 
-Phase 2 has started by replacing the fake remote boundary with `HttpRemoteModel`, provider-specific JSON mappers, and a direct LM Studio provider. This now validates the real model segment while keeping the agent/tool workflow in Android.
+Phase 2 completed the real local model path by replacing the fake remote boundary with `HttpRemoteModel`, provider-specific JSON mappers, and a direct LM Studio provider. This validates the real model segment while keeping the agent/tool workflow in Android.
 
 Remaining production gaps:
 

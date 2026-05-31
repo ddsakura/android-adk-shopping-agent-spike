@@ -70,6 +70,7 @@ http://10.0.2.2:8787/model/generate
 - The API key is not stored in the Android project or APK
 - UI can switch between `Mock`, `ADK`, and `Remote Model` backends
 - Single Jetpack Compose screen
+- Cleartext HTTP is enabled only for local emulator-to-host spike traffic
 
 ## Architecture
 
@@ -99,19 +100,19 @@ flowchart TD
     Mapper --> VM
 ```
 
-## ADK Replacement Points
+## Extension Points
 
-- Replace `MockShoppingAgent` with an ADK-backed agent runner using `google-adk-kotlin-core-android`.
-- Keep `SearchProductsTool` and `CompareProductsTool` as the first tool contract shape.
-- Convert tool classes to ADK tools with `@Tool`, `@Param`, and generated KSP tool bindings.
-- Move `FakeProductRepository` behind a repository interface when a real backend exists.
-- Map ADK execution events to `AgentStep` so the UI can keep rendering tool-calling progress.
+- Keep `SearchProductsTool` and `CompareProductsTool` as the current tool contract shape.
+- Add more ADK-facing tool methods with `@Tool`, `@Param`, and generated KSP tool bindings.
+- Add more `RemoteModelJsonMapper` implementations for additional model providers.
+- Move `FakeProductRepository` behind a repository interface when a real shopping backend exists.
+- Keep mapping ADK execution events to `AgentStep` so the UI can render tool-calling progress.
 
 ## ADK Tool Spike Notes
 
 - `AdkToolRegistry` references KSP-generated `generatedTools()` extensions so builds fail if tool generation breaks.
 - `AdkShoppingAgent` builds an ADK `LlmAgent` and `InMemoryRunner` when a `ModelProvider` supplies a model.
-- `NoModelProvider` is the default to avoid placing Gemini API keys in the Android app.
+- `NoModelProvider` is used by the `ADK` tab to validate generated tools without calling a model.
 - The `ADK` UI mode currently verifies generated tools are loadable and intentionally skips model calls.
 - The `Remote Model` UI mode keeps Android ADK as the agent/tool runtime and uses `HttpRemoteModel` plus `OpenAiCompatibleJsonMapper` for direct LM Studio inference.
 - `GeminiModelProvider` and `GeminiJsonMapper` remain available for the optional Gemini proxy path.
@@ -164,6 +165,6 @@ What this did not prove yet:
 
 - ADK is clearly better than a hand-written orchestrator for this small two-tool flow.
 - Multi-intent and multi-turn shopping conversations are easier with ADK.
-- Cloud model production deployment is ready; Gemini still needs a secure authenticated gateway.
+- Cloud model production deployment is not proven; a Gemini production path still needs a secure authenticated gateway.
 
 The next spike should focus on ADK value, not ADK feasibility.
