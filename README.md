@@ -44,7 +44,19 @@ Before running the Android app, you can smoke-test LM Studio and the selected mo
 ```sh
 ./tools/lmstudio-tool-smoke-test.sh
 ./tools/lmstudio-tool-flow-smoke-test.sh
+./tools/lmstudio-multiturn-smoke-test.sh
 ```
+
+The multi-turn smoke test runs this conversation against LM Studio:
+
+```text
+User: 我想找 3000 元以下適合通勤的藍牙耳機
+User: 那有沒有便宜一點的？
+User: 不要入耳式
+User: 那最推薦哪個？
+```
+
+It validates that the model can keep shopping context across turns, request tools when it needs fresh product data, and produce a final recommendation from the accumulated conversation.
 
 ## Optional Gemini Proxy
 
@@ -69,6 +81,7 @@ http://10.0.2.2:8787/model/generate
 - Hardcoded product data
 - The API key is not stored in the Android project or APK
 - UI can switch between `Mock`, `ADK`, and `Remote Model` backends
+- `Remote Model` keeps a single ADK in-memory session for the current conversation
 - Single Jetpack Compose screen
 - Cleartext HTTP is enabled only for local emulator-to-host spike traffic
 
@@ -137,6 +150,7 @@ flowchart TD
 - Tool API design matters: simple scalar/string contracts worked better than returning nested `List<Product>` in ADK 0.2.0.
 - A remote model boundary still preserves the value of Android ADK as long as Android owns the agent/tool workflow.
 - The current real-model integration can use LM Studio directly. A production cloud model version still needs a proper authenticated model gateway.
+- Multi-turn context works through the ADK session path: follow-up questions can reuse prior shopping context and either call tools again or answer directly from conversation history.
 
 ## Final Notes
 
@@ -160,11 +174,12 @@ What this proved:
 - A real local LLM can drive ADK tool calls through an OpenAI-compatible adapter.
 - The tool workflow can stay in Android while the model is replaceable.
 - The UI can show useful trace/debug evidence for model calls, tool calls, and tool responses.
+- The `Remote Model` mode can preserve a short multi-turn shopping conversation in one ADK session.
 
 What this did not prove yet:
 
 - ADK is clearly better than a hand-written orchestrator for this small two-tool flow.
-- Multi-intent and multi-turn shopping conversations are easier with ADK.
+- Broad multi-intent shopping conversations are easier with ADK.
 - Cloud model production deployment is not proven; a Gemini production path still needs a secure authenticated gateway.
 
-The next spike should focus on ADK value, not ADK feasibility.
+The next spike should focus on broader ADK value, not basic ADK feasibility.
